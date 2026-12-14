@@ -29,6 +29,7 @@ window.I18N_TRANSLATIONS.en = {
         copyMarkdown: 'Copy',
         attachments: 'Attachments',
         copyImage: 'Copy',
+        copySingleImage: 'Copy image',
         downloadImage: 'Download',
         downloadOpaquePng: 'PNG (white bg)',
         downloadSingleImage: 'Download image',

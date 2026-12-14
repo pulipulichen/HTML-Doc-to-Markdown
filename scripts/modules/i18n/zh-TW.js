@@ -29,6 +29,7 @@ window.I18N_TRANSLATIONS['zh-TW'] = {
         copyMarkdown: '複製',
         attachments: '附件資源',
         copyImage: '複製',
+        copySingleImage: '複製圖片',
         downloadImage: '下載',
         downloadOpaquePng: 'PNG 白底',
         downloadSingleImage: '下載圖片',

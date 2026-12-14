@@ -25,6 +25,7 @@ const fileTypeBadge = document.getElementById('fileTypeBadge');
 const imageModal = document.getElementById('imageModal');
 const imageModalPreview = document.getElementById('imageModalPreview');
 const imageModalClose = document.getElementById('imageModalClose');
+const imageModalCopy = document.getElementById('imageModalCopy');
 const imageModalDownload = document.getElementById('imageModalDownload');
 const imageModalDownloadOpaquePng = document.getElementById('imageModalDownloadOpaquePng');
 const imageModalFileName = document.getElementById('imageModalFileName');

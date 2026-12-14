@@ -6,6 +6,24 @@ function bindImagePreviewEvents() {
         if (event.target === imageModal) closeImageModal();
     });
     imageModalDownload.addEventListener('click', downloadActiveImage);
+    if (imageModalCopy) {
+        imageModalCopy.addEventListener('click', async function () {
+            const imageData = currentData.images[activeImageIndex];
+            if (!imageData) return;
+
+            try {
+                await copyImageToClipboard(imageData.blob);
+                showMessage(tMessage('status.copyImageSuccess', {}, 'Image copied to clipboard!'), 'success');
+            } catch (error) {
+                console.error('Copy image failed:', error);
+                const isUnsupported = error && error.message === 'clipboard-image-unsupported';
+                const message = isUnsupported
+                    ? tMessage('status.copyImageUnsupported', {}, 'This browser does not support image copy.')
+                    : tMessage('status.copyImageFailed', {}, 'Unable to copy image. Please download it.');
+                showMessage(message, 'error');
+            }
+        });
+    }
     if (imageModalDownloadOpaquePng) {
         imageModalDownloadOpaquePng.addEventListener('click', function () {
             const imageData = currentData.images[activeImageIndex];

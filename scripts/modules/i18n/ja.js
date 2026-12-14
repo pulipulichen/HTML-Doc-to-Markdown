@@ -29,6 +29,7 @@ window.I18N_TRANSLATIONS.ja = {
         copyMarkdown: 'コピー',
         attachments: '添付ファイル',
         copyImage: 'コピー',
+        copySingleImage: '画像をコピー',
         downloadImage: 'ダウンロード',
         downloadOpaquePng: 'PNG（白背景）',
         downloadSingleImage: '画像をダウンロード',

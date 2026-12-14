@@ -92,3 +92,71 @@ test('white-background PNG is opaque and preserves visible pixels', async ({ pag
   await page.locator('#downloadOpaquePngZipBtn').click();
   expect((await zipDownload).suggestedFilename()).toBe('slides_opaque_png.zip');
 });
+
+
+test('image modal copies the currently selected image to the clipboard', async ({ page }) => {
+  await showGallery(page, 2);
+
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 2;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#00ff00';
+    context.fillRect(0, 0, 2, 2);
+    currentData.images[1].blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+
+    window.__clipboardWriteItems = null;
+    class MockClipboardItem {
+      constructor(items) {
+        this.items = items;
+      }
+      getType(type) {
+        return Promise.resolve(this.items[type]);
+      }
+    }
+    Object.defineProperty(window, 'ClipboardItem', {
+      configurable: true,
+      value: MockClipboardItem
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        write: async (items) => {
+          window.__clipboardWriteItems = items;
+        }
+      }
+    });
+  });
+
+  await page.locator('#imagePreview img').first().click();
+  await expect(page.locator('#imageModal')).toBeVisible();
+  await page.locator('#imageModalNext').click();
+  await expect(page.locator('#imageModalFileName')).toHaveText('slide2.png');
+  await expect(page.locator('#imageModalCopy')).toHaveText('Copy image');
+  await page.locator('#imageModalCopy').click();
+  await expect(page.locator('#status')).toContainText('Image copied to clipboard!');
+
+  const copiedImage = await page.evaluate(async () => {
+    const blob = await window.__clipboardWriteItems[0].getType('image/png');
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(bitmap, 0, 0);
+      return {
+        type: blob.type,
+        pixel: [...context.getImageData(0, 0, 1, 1).data]
+      };
+    } finally {
+      bitmap.close();
+    }
+  });
+
+  expect(copiedImage).toEqual({
+    type: 'image/png',
+    pixel: [0, 255, 0, 255]
+  });
+});
