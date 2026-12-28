@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## Unreleased (2026-12-28)
+
+### Fixed
+
+- Addressed issue #4: derive the ZIP filename from the complete uploaded filename, removing only its final extension.
+- Addressed issue #5: follow the slide order recorded in the PPTX presentation, resolve each picture through slide relationships, and place image links alongside slide text and tables. PPTX images remain in the attachments folder without a duplicate image section at the end.
+- Bumped the Service Worker cache to v7 so installed PWA clients load the updated converter.
+
+### Verification
+
+- Added Playwright coverage for a dotted, non-ASCII PPTX filename and for slide order, image placement, and mixed text/table content. The existing GitHub Actions E2E workflow will execute on the main push.
+
 ## 0.0.2
 
 ### Added (0.0.2)

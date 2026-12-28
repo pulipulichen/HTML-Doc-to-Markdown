@@ -8,7 +8,8 @@ async function downloadCurrentAsZip() {
     });
 
     const content = await zip.generateAsync({ type: 'blob' });
-    saveAs(content, `${currentData.fileName}_obsidian.zip`);
+    const baseName = ((currentData.fileName || 'document').trim() || 'document');
+    saveAs(content, `${baseName}.zip`);
 }
 
 function downloadCurrentAsMarkdown() {

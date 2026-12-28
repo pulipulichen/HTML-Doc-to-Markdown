@@ -1,5 +1,11 @@
 const SUPPORTED_EXTENSIONS = ['docx', 'pptx', 'pdf', 'odt', 'odp', 'xlsx', 'ods', 'md', 'markdown', 'html', 'htm'];
 
+function getBaseNameWithoutExtension(fileName) {
+    const name = (fileName || '').trim();
+    const extensionIndex = name.lastIndexOf('.');
+    return extensionIndex > 0 ? name.slice(0, extensionIndex) : name;
+}
+
 async function handleFile(file) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (!SUPPORTED_EXTENSIONS.includes(ext)) {
@@ -8,7 +14,7 @@ async function handleFile(file) {
     }
 
     showMessage(tMessage('status.parsingFile', { ext: ext.toUpperCase() }, 'Parsing ' + ext.toUpperCase() + ' file...'), 'info');
-    currentData = { markdown: '', images: [], fileName: file.name.split('.')[0], extension: ext };
+    currentData = { markdown: '', images: [], fileName: getBaseNameWithoutExtension(file.name), extension: ext };
     imagePreview.innerHTML = '';
 
     try {

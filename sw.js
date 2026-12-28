@@ -1,4 +1,4 @@
-const CACHE_NAME = 'office-to-obsidian-v6';
+const CACHE_NAME = 'office-to-obsidian-v7';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

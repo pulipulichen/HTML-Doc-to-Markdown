@@ -28,28 +28,89 @@ async function processDocx(file) {
 
 async function processPptx(file) {
     const zip = await JSZip.loadAsync(file);
-    let mdContent = `# ${currentData.fileName}\n\n`;
-    
-    // Extract Media
-    const mediaFiles = Object.keys(zip.files).filter(p => p.startsWith('ppt/media/'));
+    let mdContent = '# ' + currentData.fileName + '\n\n';
+
+    // Keep every embedded media file in the attachments ZIP and preview.
+    const mediaFiles = Object.keys(zip.files).filter(path =>
+        path.startsWith('ppt/media/') && !zip.files[path].dir
+    );
+    const imageNamesByPath = new Map();
     for (const path of mediaFiles) {
+        const imageName = path.split('/').pop();
         const blob = await zip.file(path).async('blob');
-        currentData.images.push({ name: path.split('/').pop(), blob });
+        currentData.images.push({ name: imageName, blob });
+        imageNamesByPath.set(path, imageName);
     }
 
-    // Extract Slides Text
-    const slidePaths = Object.keys(zip.files).filter(p => p.startsWith('ppt/slides/slide') && p.endsWith('.xml')).sort();
+    const slidePaths = await getPptxSlidePaths(zip);
     const parser = new DOMParser();
     for (let i = 0; i < slidePaths.length; i++) {
-        const xml = await zip.file(slidePaths[i]).async('string');
-        const doc = parser.parseFromString(xml, "text/xml");
-        mdContent += `## Slide ${i+1}\n\n${extractPowerPointSlideMarkdown(doc)}\n\n---\n\n`;
+        const slidePath = slidePaths[i];
+        const xml = await zip.file(slidePath).async('string');
+        const doc = parser.parseFromString(xml, 'text/xml');
+        const imageRelationships = await getPptxRelationships(zip, slidePath, parser);
+        const slideMarkdown = extractPowerPointSlideMarkdown(doc, imageRelationships, imageNamesByPath);
+        mdContent += '## Slide ' + (i + 1) + '\n\n' + slideMarkdown + '\n\n---\n\n';
     }
 
-    if (currentData.images.length > 0) {
-        mdContent += `\n## 附件圖片\n\n` + currentData.images.map(img => `![[attachments/${img.name}]]`).join('\n');
-    }
     currentData.markdown = mdContent;
+}
+
+async function getPptxSlidePaths(zip) {
+    const slidePaths = Object.keys(zip.files).filter(path =>
+        /^ppt\/slides\/slide[^/]*\.xml$/i.test(path) && !zip.files[path].dir
+    );
+    const presentationPath = 'ppt/presentation.xml';
+    const presentationFile = zip.file(presentationPath);
+    if (presentationFile) {
+        const parser = new DOMParser();
+        const presentationXml = await presentationFile.async('string');
+        const presentationDoc = parser.parseFromString(presentationXml, 'text/xml');
+        const relationships = await getPptxRelationships(zip, presentationPath, parser);
+        const orderedPaths = Array.from(presentationDoc.getElementsByTagName('p:sldId'))
+            .map(node => relationships[node.getAttribute('r:id') || node.getAttribute('id') || ''])
+            .filter(path => path && slidePaths.includes(path));
+        if (orderedPaths.length === slidePaths.length && new Set(orderedPaths).size === slidePaths.length) {
+            return orderedPaths;
+        }
+    }
+
+    return slidePaths.sort((left, right) => {
+        const leftMatch = left.match(/slide(\d+)\.xml$/i);
+        const rightMatch = right.match(/slide(\d+)\.xml$/i);
+        const leftNumber = leftMatch ? Number(leftMatch[1]) : NaN;
+        const rightNumber = rightMatch ? Number(rightMatch[1]) : NaN;
+        if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber) && leftNumber !== rightNumber) {
+            return leftNumber - rightNumber;
+        }
+        return left.localeCompare(right);
+    });
+}
+
+async function getPptxRelationships(zip, sourcePath, parser) {
+    const sourceName = sourcePath.split('/').pop();
+    const sourceDirectory = sourcePath.slice(0, sourcePath.lastIndexOf('/'));
+    const relationshipsPath = sourceDirectory + '/_rels/' + sourceName + '.rels';
+    const relationshipsFile = zip.file(relationshipsPath);
+    if (!relationshipsFile) return {};
+
+    const relationshipsXml = await relationshipsFile.async('string');
+    const relationshipsDoc = parser.parseFromString(relationshipsXml, 'text/xml');
+    const relationships = {};
+    Array.from(relationshipsDoc.getElementsByTagName('Relationship')).forEach(node => {
+        const id = node.getAttribute('Id');
+        const target = node.getAttribute('Target') || '';
+        if (!id || !target || node.getAttribute('TargetMode') === 'External') return;
+        relationships[id] = resolvePptxTargetPath(sourcePath, target);
+    });
+    return relationships;
+}
+
+function resolvePptxTargetPath(sourcePath, target) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return '';
+    if (target.startsWith('/')) return normalizeZipPath(target);
+    const sourceDirectory = sourcePath.slice(0, sourcePath.lastIndexOf('/'));
+    return normalizeZipPath(sourceDirectory + '/' + target);
 }
 
 async function processPdf(file) {
@@ -156,20 +217,61 @@ async function processOdsSpreadsheet(file) {
     currentData.markdown = mdContent.trim();
 }
 
-function extractPowerPointSlideMarkdown(doc) {
-    const tableNodes = Array.from(doc.getElementsByTagName('a:tbl'));
-    const bodyText = Array.from(doc.getElementsByTagName('a:t'))
-        .filter(node => !hasAncestor(node, 'a:tbl'))
-        .map(node => node.textContent.trim())
-        .filter(Boolean)
-        .join(' ');
+function extractPowerPointSlideMarkdown(doc, imageRelationships, imageNamesByPath) {
+    const shapeTree = doc.getElementsByTagName('p:spTree')[0];
+    if (!shapeTree) {
+        const tableNodes = Array.from(doc.getElementsByTagName('a:tbl'));
+        const bodyText = Array.from(doc.getElementsByTagName('a:t'))
+            .filter(node => !hasAncestor(node, 'a:tbl'))
+            .map(node => node.textContent.trim())
+            .filter(Boolean)
+            .join(' ');
+        const tableMarkdown = tableNodes
+            .map(tableNode => tableNodeToMarkdown(tableNode, 'a:tr', 'a:tc', 'a:t'))
+            .filter(Boolean)
+            .join('\n\n');
+        return [bodyText, tableMarkdown].filter(Boolean).join('\n\n');
+    }
 
-    const tableMarkdown = tableNodes
-        .map(tableNode => tableNodeToMarkdown(tableNode, 'a:tr', 'a:tc', 'a:t'))
+    return renderPowerPointElements(shapeTree, imageRelationships || {}, imageNamesByPath || new Map());
+}
+
+function renderPowerPointElements(container, imageRelationships, imageNamesByPath) {
+    return Array.from(container.children || [])
+        .map(node => renderPowerPointElement(node, imageRelationships, imageNamesByPath))
         .filter(Boolean)
         .join('\n\n');
+}
 
-    return [bodyText, tableMarkdown].filter(Boolean).join('\n\n');
+function renderPowerPointElement(node, imageRelationships, imageNamesByPath) {
+    if (node.tagName === 'p:spTree' || node.tagName === 'p:grpSp') {
+        return renderPowerPointElements(node, imageRelationships, imageNamesByPath);
+    }
+
+    if (node.tagName === 'p:sp' || node.tagName === 'p:cxnSp') {
+        return Array.from(node.getElementsByTagName('a:t'))
+            .filter(textNode => !hasAncestor(textNode, 'a:tbl'))
+            .map(textNode => textNode.textContent.trim())
+            .filter(Boolean)
+            .join(' ');
+    }
+
+    if (node.tagName === 'p:graphicFrame') {
+        const tableNode = node.getElementsByTagName('a:tbl')[0];
+        return tableNode ? tableNodeToMarkdown(tableNode, 'a:tr', 'a:tc', 'a:t') : '';
+    }
+
+    if (node.tagName === 'p:pic') {
+        const blip = node.getElementsByTagName('a:blip')[0];
+        if (!blip) return '';
+        const relationshipId = blip.getAttribute('r:embed') || blip.getAttribute('embed') ||
+            blip.getAttribute('r:link') || blip.getAttribute('link') || '';
+        const mediaPath = imageRelationships[relationshipId];
+        const imageName = mediaPath ? imageNamesByPath.get(mediaPath) : '';
+        return imageName ? '![[attachments/' + imageName + ']]' : '';
+    }
+
+    return '';
 }
 
 function extractOpenDocumentMarkdown(doc) {
