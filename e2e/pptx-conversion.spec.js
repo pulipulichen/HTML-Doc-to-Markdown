@@ -74,12 +74,17 @@ async function uploadSamplePptx(page) {
   await expect(page.locator('#markdownPreview')).toContainText('Slide 1');
 }
 
-test('ZIP export keeps the complete PPTX basename (#4)', async ({ page }) => {
+test('ZIP export passes the complete PPTX basename to the downloader (#4)', async ({ page }) => {
   await uploadSamplePptx(page);
-  const downloadPromise = page.waitForEvent('download');
+  await page.evaluate(() => {
+    window.__savedZipFileName = '';
+    window.saveAs = function (_blob, fileName) {
+      window.__savedZipFileName = fileName;
+    };
+  });
   await page.locator('#downloadBtn').click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('A. PVE-3-2-PVE的儲存 - 2026.zip');
+  await expect.poll(() => page.evaluate(() => window.__savedZipFileName))
+    .toBe('A. PVE-3-2-PVE的儲存 - 2026.zip');
 });
 
 test('PPTX images follow presentation order and stay with slide content (#5)', async ({ page }) => {

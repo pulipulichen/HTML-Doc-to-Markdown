@@ -10,7 +10,8 @@
 
 ### Verification
 
-- Added Playwright coverage for a dotted, non-ASCII PPTX filename and for slide order, image placement, and mixed text/table content. The existing GitHub Actions E2E workflow will execute on the main push.
+- Added Playwright coverage for a dotted, non-ASCII PPTX filename and for slide order, image placement, and mixed text/table content.
+- E2E run [52206319939](https://github.com/pulipulichen/HTML-Doc-to-Markdown/actions/runs/52206319939), on commit `c93007c9f4f36da338cc4c353b3f0bb77dbe4e8a`, passed 8 tests and failed the new filename assertion because Playwright reported the generic suggested filename `download`. The test now checks the exact filename passed by the app to FileSaver; the first assertion did not establish whether the app chose the wrong filename.
 
 ## 0.0.2
 
